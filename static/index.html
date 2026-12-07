@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Laboratorio RAG — Consultas e Imágenes</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-hover: #0ea5e9;
+      --error: #f87171;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 24px 16px;
+    }
+    .container {
+      max-width: 920px;
+      margin: 0 auto;
+    }
+    h1 {
+      font-size: 1.5rem;
+      margin: 0 0 6px;
+    }
+    .subtitle {
+      color: var(--muted);
+      margin: 0 0 20px;
+      font-size: 0.95rem;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      margin-bottom: 18px;
+    }
+    textarea {
+      width: 100%;
+      min-height: 88px;
+      background: #0b1220;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      font: inherit;
+      resize: vertical;
+    }
+    textarea:focus { outline: 2px solid var(--accent); border-color: transparent; }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 12px;
+    }
+    .file-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+    button {
+      background: var(--accent);
+      color: #082f49;
+      border: none;
+      border-radius: 8px;
+      padding: 10px 18px;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 0.95rem;
+    }
+    button:hover:not(:disabled) { background: var(--accent-hover); }
+    button:disabled { opacity: 0.6; cursor: wait; }
+    .examples {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .chip {
+      background: #0b1220;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 6px 10px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 500;
+    }
+    .chip:hover { color: var(--text); border-color: var(--accent); background: #0b1220; }
+    .preview-box {
+      margin-top: 12px;
+      display: none;
+      align-items: center;
+      gap: 10px;
+    }
+    .preview-box img {
+      width: 72px;
+      height: 72px;
+      object-fit: cover;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .answer {
+      white-space: pre-wrap;
+      line-height: 1.55;
+      font-size: 0.98rem;
+    }
+    .error-msg { color: var(--error); }
+    .gallery {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+      gap: 14px;
+      margin-top: 16px;
+    }
+    .img-card {
+      background: #0b1220;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .img-card img {
+      width: 100%;
+      height: 190px;
+      object-fit: cover;
+      display: block;
+      background: #020617;
+    }
+    .img-meta {
+      padding: 10px;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+    .img-meta strong {
+      display: block;
+      color: var(--text);
+      margin-bottom: 4px;
+      word-break: break-all;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Laboratorio RAG Multimodal</h1>
+    <p class="subtitle">Consulta SQL, protocolos (MiniLM), imágenes (CLIP) o crea registros desde un mensaje.</p>
+
+    <div class="card">
+      <textarea id="pregunta" placeholder="Escribe tu pregunta, p. ej.: ¿Qué imagen muestra células con núcleos azules DAPI y a qué protocolo pertenece?"></textarea>
+      <div class="examples">
+        <button type="button" class="chip" data-q="¿Qué imagen muestra células con núcleos azules DAPI y a qué protocolo pertenece?">Células DAPI (CLIP)</button>
+        <button type="button" class="chip" data-q="Muéstrame todas las imágenes registradas de los experimentos.">Ver todas las imágenes</button>
+        <button type="button" class="chip" data-q="¿A qué temperatura se hace la desnaturalización inicial del protocolo de PCR?">Protocolo PCR (MiniLM)</button>
+        <button type="button" class="chip" data-q="¿Qué lotes de reactivos están vencidos o caducan en diciembre de 2026 y qué nivel de peligro tienen?">Reactivos por caducar (SQL)</button>
+      </div>
+      <div class="controls">
+        <div class="file-row">
+          <label for="archivo">Imagen opcional:</label>
+          <input id="archivo" type="file" accept="image/*" />
+        </div>
+        <button id="enviar" type="button">Enviar consulta</button>
+      </div>
+      <div id="preview" class="preview-box">
+        <img id="previewImg" alt="Vista previa" />
+        <span id="previewName"></span>
+        <button id="limpiarImg" type="button" class="chip">Quitar</button>
+      </div>
+    </div>
+
+    <div id="resultadoCard" class="card" style="display: none;">
+      <div id="respuesta" class="answer"></div>
+      <div id="galeria" class="gallery"></div>
+    </div>
+  </div>
+
+  <script>
+    const preguntaEl = document.getElementById("pregunta");
+    const archivoEl = document.getElementById("archivo");
+    const enviarBtn = document.getElementById("enviar");
+    const resultadoCard = document.getElementById("resultadoCard");
+    const respuestaEl = document.getElementById("respuesta");
+    const galeriaEl = document.getElementById("galeria");
+    const previewBox = document.getElementById("preview");
+    const previewImg = document.getElementById("previewImg");
+    const previewName = document.getElementById("previewName");
+    const limpiarImg = document.getElementById("limpiarImg");
+
+    document.querySelectorAll(".chip[data-q]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        preguntaEl.value = btn.getAttribute("data-q");
+      });
+    });
+
+    archivoEl.addEventListener("change", () => {
+      const file = archivoEl.files[0];
+      if (!file) {
+        previewBox.style.display = "none";
+        return;
+      }
+      previewImg.src = URL.createObjectURL(file);
+      previewName.textContent = file.name;
+      previewBox.style.display = "flex";
+    });
+
+    limpiarImg.addEventListener("click", () => {
+      archivoEl.value = "";
+      previewBox.style.display = "none";
+    });
+
+    function renderGaleria(imagenes) {
+      galeriaEl.innerHTML = "";
+      if (!Array.isArray(imagenes) || imagenes.length === 0) return;
+
+      for (const item of imagenes) {
+        const card = document.createElement("div");
+        card.className = "img-card";
+
+        const img = document.createElement("img");
+        img.src = item.url;
+        img.alt = item.descripcion || item.ruta;
+        img.loading = "lazy";
+
+        const meta = document.createElement("div");
+        meta.className = "img-meta";
+        const titulo = document.createElement("strong");
+        titulo.textContent = item.ruta;
+        const desc = document.createElement("span");
+        desc.textContent = item.descripcion || "";
+
+        meta.appendChild(titulo);
+        meta.appendChild(desc);
+        card.appendChild(img);
+        card.appendChild(meta);
+        galeriaEl.appendChild(card);
+      }
+    }
+
+    enviarBtn.addEventListener("click", async () => {
+      const pregunta = preguntaEl.value.trim();
+      const archivo = archivoEl.files[0];
+      if (!pregunta && !archivo) {
+        resultadoCard.style.display = "block";
+        respuestaEl.className = "answer error-msg";
+        respuestaEl.textContent = "Escribe una pregunta o adjunta una imagen.";
+        galeriaEl.innerHTML = "";
+        return;
+      }
+
+      enviarBtn.disabled = true;
+      resultadoCard.style.display = "block";
+      respuestaEl.className = "answer";
+      respuestaEl.textContent = "Consultando base de datos...";
+      galeriaEl.innerHTML = "";
+
+      try {
+        let resp;
+        if (archivo) {
+          const form = new FormData();
+          form.append("pregunta", pregunta);
+          form.append("archivo", archivo);
+          resp = await fetch("/preguntar/imagen", { method: "POST", body: form });
+        } else {
+          resp = await fetch("/preguntar", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ pregunta }),
+          });
+        }
+
+        const data = await resp.json();
+        if (!resp.ok) {
+          throw new Error(data.detail || `Error HTTP ${resp.status}`);
+        }
+        respuestaEl.textContent = data.respuesta;
+        renderGaleria(data.imagenes);
+      } catch (err) {
+        respuestaEl.className = "answer error-msg";
+        respuestaEl.textContent = `Error: ${err.message}`;
+      } finally {
+        enviarBtn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
